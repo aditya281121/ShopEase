@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const stripe = require('stripe')(process.env.STRIPE_KEY);
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+
 
 const PDFDocument = require('pdfkit');
 
@@ -63,67 +64,50 @@ exports.postCartDeleteProduct = (req, res, next) => {
     .catch(err => forwardError(err, next));
 };
 
-exports.getCheckout = (req, res, next) => {
-  let products;
-  req.user
-    .populate('cart.products.productId')
-    .execPopulate()
-    .then((user) => {
-      products = user.cart.products;
-      return stripe.checkout.sessions.create({
-        payment_method_types: ['card'],
-        line_items: products.map(product => {
-          return {
-            name: product.productId.title,
-            description: product.productId.description,
-            amount: product.productId.price.toFixed(1) * 100,
-            currency: 'usd',
-            quantity: product.quantity
-          };
-        }),
-        // http://localhost:3000/checkout/success
-        success_url:
-          req.protocol + '://' + req.get('host') + '/checkout/success',
-        // http://localhost:3000/checkout/cancel
-        cancel_url:
-          req.protocol + '://' + req.get('host') + '/checkout/cancel',
-      });
-    })
-    .then(session => res.render('shop/checkout', {
-      title: 'Checkout',
-      path: null,
-      products,
-      totalPrice: products.reduce((price, product) => {
-        return price + product.quantity * product.productId.price;
-      }, 0),
-      sessionId: session.id
-    }))
-    .catch(err => forwardError(err, next));
-};
 
-exports.getCheckoutSuccess = (req, res, next) => {
-  req.user
-    .populate('cart.products.productId')
-    .execPopulate()
-    .then((user) => {
-      const products = user.cart.products.map(
-        prod => ({
-          product: { ...prod.productId._doc },
-          quantity: prod.quantity
-        })
-      );
-      return new Order({
-        user: {
-          email: req.user.email,
-          userId: req.user
+
+exports.getCheckout = async (req, res, next) => {
+  try {
+    const user = await req.user.populate('cart.products.productId').execPopulate();
+    const products = user.cart.products;
+
+    // Modern Stripe Checkout (2025)
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      payment_method_types: ['card'],
+
+      line_items: products.map(item => ({
+        price_data: {
+          currency: "usd",
+          product_data: {
+            name: item.productId.title,
+            description: item.productId.description,
+          },
+          unit_amount: Math.round(item.productId.price * 100),   // Price in cents
         },
-        products
-      });
-    })
-    .then(order => order.save())
-    .then(() => req.user.clearCart())
-    .then(() => res.redirect('/orders'))
-    .catch(err => forwardError(err, next));
+        quantity: item.quantity,
+      })),
+
+      success_url: `${req.protocol}://${req.get('host')}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${req.protocol}://${req.get('host')}/checkout/cancel`,
+    });
+
+    const total = products.reduce((sum, item) => {
+      return sum + item.quantity * item.productId.price;
+    }, 0);
+
+    res.render("shop/checkout", {
+      title: "Checkout",
+      path: "/checkout",
+      products,
+      totalPrice: total,
+      sessionId: session.id,
+      publicKey: process.env.STRIPE_PUBLIC_KEY
+    });
+
+  } catch (err) {
+    forwardError(err, next);
+  }
 };
 
 exports.getOrders = (req, res, next) => {
@@ -137,6 +121,44 @@ exports.getOrders = (req, res, next) => {
     })
     .catch(err => forwardError(err, next));
 };
+
+exports.getCheckoutSuccess = async (req, res, next) => {
+  try {
+    const sessionId = req.query.session_id;
+
+    // Verify payment status
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+    if (session.payment_status !== "paid") {
+      return res.redirect("/checkout/cancel");
+    }
+
+    const user = await req.user.populate("cart.products.productId").execPopulate();
+
+    const products = user.cart.products.map(prod => ({
+      product: { ...prod.productId._doc },
+      quantity: prod.quantity
+    }));
+
+    const order = new Order({
+      user: {
+        email: req.user.email,
+        userId: req.user
+      },
+      products,
+      stripeSessionId: sessionId
+    });
+
+    await order.save();
+    await req.user.clearCart();
+
+    res.redirect("/orders");
+
+  } catch (err) {
+    forwardError(err, next);
+  }
+};
+
 
 exports.getInvoice = (req, res, next) => {
   const orderId = req.params.orderId;
@@ -152,26 +174,7 @@ exports.getInvoice = (req, res, next) => {
       const invoiceName = 'invoice-' + orderId + '.pdf';
       const invoicePath = path.join('data', 'invoices', invoiceName);
 
-      // fs.readFile(invoicePath, (err, data) => {
-      //   if (err) {
-      //     forwardError(err, next);
-      //   }
-      //   res.setHeader('Content-Type', 'application/pdf');
-      //   res.setHeader(
-      //     'Content-Disposition',
-      //     'inline; filename="' + invoiceName + '"'
-      //   );
-      //   res.send(data);
-      // });
-
-      // const file = fs.createReadStream(invoicePath);
-      // res.setHeader('Content-Type', 'application/pdf');
-      // res.setHeader(
-      //   'Content-Disposition',
-      //   'inline; filename="' + invoiceName + '"'
-      // );
-      // file.pipe(res);
-
+      
       const pdfDoc = new PDFDocument();
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader(

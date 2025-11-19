@@ -3,4 +3,5 @@
 node_modules
 data
 access.log
-nodemon.json
+.env
+images

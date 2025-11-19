@@ -1,4 +1,5 @@
-<%- include('../includes/head.ejs') %>
+
+ <%- include('../includes/head.ejs') %>
 <link rel="stylesheet" href="/css/cart.css">
 </head>
 
@@ -6,6 +7,8 @@
 <%- include('../includes/navigation.ejs') %>
 
 <main>
+
+  <!-- Cart Items -->
   <ul class="cart__item-list">
     <% products.forEach((product) => { %>
       <li class="cart__item">
@@ -14,26 +17,36 @@
       </li>
     <% }) %>
   </ul>
-  <h2 class="centered">Total Price: $<%= totalPrice %></h2>
+
+  <!-- Total Price -->
+  <h2 class="centered">Total Price: $<%= totalPrice.toFixed(2) %></h2>
+
+  <!-- Pay Button -->
   <div class="centered">
     <button class="btn" id="order-btn">ORDER</button>
-    <script src="https://js.stripe.com/v3/"></script>
-    <script>
-      const stripe = Stripe('pk_test_51GsE8QKgkkR5AU1871NLWPSF3PtXLrlZpwoocM' +
-        'iVRLdvcoLOYHrlPJz5PqfhfnEhiUMtHUcbfBhM4I6kTn6CWPct00vKmVYTXC');
-      const orderButton = document.getElementById('order-btn');
-      orderButton.addEventListener('click', () => {
-        stripe.redirectToCheckout({ sessionId: '<%= sessionId %>'})
-          .then(function (result) {
-            // If `redirectToCheckout` fails due to a browser or network
-            // error, display the localized error message to your customer
-            // using `result.error.message`.
-            console.log(result.error.message);
-          });
-      });
-    </script>
   </div>
+
 </main>
 
+<!-- Stripe Script -->
+<script src="https://js.stripe.com/v3/"></script>
+
+<script>
+  // Use your public key passed from controller
+  const stripe = Stripe("<%= publicKey %>");
+
+  document.getElementById("order-btn").addEventListener("click", () => {
+    stripe.redirectToCheckout({
+      sessionId: "<%= sessionId %>"
+    }).then(function(result) {
+      if (result.error) {
+        alert(result.error.message);
+      }
+    });
+  });
+</script> 
+
 <%- include('../includes/end.ejs') %>
+</body>
+</html>
 

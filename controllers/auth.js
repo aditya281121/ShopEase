@@ -1,5 +1,4 @@
 const crypto = require('crypto');
-
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const { validationResult } = require('express-validator');
@@ -8,11 +7,11 @@ const User = require('../models/user');
 const { forwardError } = require('../utils');
 
 const transporter = nodemailer.createTransport({
-  host: 'smtp-relay.sendinblue.com',
+  host: 'sandbox.smtp.mailtrap.io',
   port: 587,
   auth: {
-    user: 'gaetan.bloch@gmail.com',
-    pass: 'LxEAYtRIpszUafCZ'
+    user: process.env.MAIL_TRAP_USER,
+    pass: process.env.MAIL_TRAP_PASS
   }
 });
 
@@ -128,9 +127,9 @@ exports.postSignup = (req, res, next) => {
       res.redirect('/login');
       return transporter.sendMail({
         to: req.body.email,
-        from: 'gaetan.bloch@gmail.com',
-        subject: 'Singup Succeeded',
-        html: '<h1>You successfully signed up</h1>'
+        from: 'no-reply@mailtrap.io',
+        subject: 'Login Succeeded',
+        html: '<h1>You have successfully logged in </h1>'
       });
     }).catch(err => forwardError(err, next));
 };
@@ -173,7 +172,7 @@ exports.postReset = (req, res, next) => {
       res.redirect('/');
       return transporter.sendMail({
         to: req.body.email,
-        from: 'gaetan.bloch@gmail.com',
+        from: 'no-reply@mailtrap.io',
         subject: 'Password Reset',
         html: `
           <p>You requested a new password reset</p>

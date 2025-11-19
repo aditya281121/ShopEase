@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const bodyParser = require('body-parser');
 const path = require('path');
@@ -20,7 +21,7 @@ const errorController = require('./controllers/error');
 const User = require('./models/user');
 const { forwardError } = require('./utils');
 
-const MONGODB_URI = "mongodb+srv://namastedev:EXmluenqoodn12@namastenode.rmuaheq.mongodb.net/shopease?retryWrites=true&w=majority&appName=NamasteNode";
+const MONGODB_URI = "mongodb+srv://aditya01:NamasteNodejs@namastenode.rmuaheq.mongodb.net/shopease?retryWrites=true&w=majority&appName=NamasteNode";
 
 const app = express();
 const store = new MongoDbSessionStore({
@@ -121,3 +122,4 @@ mongoose
     });
   })
   .catch((err) => console.log(err));
+
