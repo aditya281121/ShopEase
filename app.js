@@ -29,6 +29,15 @@ const store = new MongoDbSessionStore({
   collection: 'sessions'
 });
 
+// Auto-create "images" folder if it doesn't exist
+const imagesFolder = path.join(__dirname, 'images');
+
+if (!fs.existsSync(imagesFolder)) {
+  fs.mkdirSync(imagesFolder, { recursive: true });
+  console.log('✔ images folder created automatically');
+}
+
+
 // Multer configs
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -73,11 +82,6 @@ app.use(session({
 app.use(csrf());
 app.use(flash());
 
-// app.use((req, res, next) => {
-//   res.locals.isAuthenticated = req.session.isLoggedIn;
-//   res.locals.csrfToken = req.csrfToken();
-//   next();
-// });
 
 app.use((req, res, next) => {
   res.locals.isAuthenticated = req.session.isLoggedIn || false;
